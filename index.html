@@ -177,6 +177,7 @@ ul.log li{padding:3px 0;border-bottom:1px solid var(--line)}
         <button id="btnPlay" disabled>▶ 재생</button>
         <button id="btnDel" disabled>🗑 삭제</button>
         <button id="btnTxt" disabled>📝 텍스트 변환</button>
+        <button id="btnSave" disabled>⬇ 저장하기</button>
       </div>
       <p class="info" id="recInfo">아직 녹화본이 없습니다.</p>
       <p class="info" id="autoDel" hidden></p>
@@ -193,7 +194,7 @@ ul.log li{padding:3px 0;border-bottom:1px solid var(--line)}
 {
 const $ = id => document.getElementById(id);
 const live = $('live'), pb = $('playback');
-const btnRec = $('btnRec'), btnPlay = $('btnPlay'), btnDel = $('btnDel'), btnTxt = $('btnTxt');
+const btnRec = $('btnRec'), btnPlay = $('btnPlay'), btnDel = $('btnDel'), btnTxt = $('btnTxt'), btnSave = $('btnSave');
 const TRACK_MAX = 240; // 트랙 표시 길이(초) — 4분
 
 let stream = null, recorder = null, chunks = [], recBlob = null, recUrl = null, recExt = 'webm';
@@ -375,6 +376,7 @@ function updateButtons(){
   btnPlay.disabled = !saved || recording;
   btnDel.disabled = !saved || recording;
   btnTxt.disabled = !hasTake || recording;
+  btnSave.disabled = !saved || !recBlob || !recBlob.size || recording;
   const h = $('txtHint');
   if (recording) h.textContent = '🎤 녹화 중 음성을 받아 적고 있어요. 녹화를 멈추면 텍스트 변환 버튼이 켜져요.';
   else if (!hasTake) h.textContent = '녹화를 하고 멈추면 텍스트 변환 버튼이 켜져요.';
@@ -575,6 +577,16 @@ pb.addEventListener('ended', () => { btnPlay.textContent = '▶ 재생'; });
 pb.addEventListener('play', () => { if (!saved) pb.pause(); });
 btnDel.addEventListener('click', () => { if (saved) deleteRecording(false); });
 btnTxt.addEventListener('click', () => { if (hasTake) showTxt(); });
+// 녹화본을 영상 파일로 내 기기에 저장
+btnSave.addEventListener('click', () => {
+  if (!saved || !recBlob || !recUrl) return;
+  const d = new Date(), p = n => String(n).padStart(2,'0');
+  const name = '녹화_' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.' + recExt;
+  const a = document.createElement('a');
+  a.href = recUrl; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  log('💾 ' + name + ' 저장');
+});
 document.addEventListener('keydown', e => {
   if (e.code==='Space' && e.target===document.body){ e.preventDefault(); btnRec.click(); }
 });
