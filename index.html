@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>웹캠 녹화기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#111315;--panel:#1b1e21;--line:#2c3035;--ink:#eef0f2;--mute:#9aa1a9;--rec:#ff3b30;--warn:#ffb020;--ok:#34c76f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif}
+main{max-width:1480px;margin:0 auto;padding:clamp(16px,3vw,36px)}
+h1{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 20px;font-size:15px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:1100px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#lisCard{grid-column:1/-1;order:-1}#lisCard .lstage{aspect-ratio:16/10;max-height:62vh}}
+@media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}#lisCard .lstage{aspect-ratio:4/5}}
+.lstage{position:relative;aspect-ratio:9/10;border-radius:10px;overflow:hidden;background:#e6dfd5}
+.lstage svg,.lstage video{position:absolute;inset:0;width:100%;height:100%;display:block}
+.lstage video{object-fit:cover;background:#000}
+.ltag{position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.55);color:#fff;padding:5px 12px;border-radius:999px;font-size:14px;font-weight:600}
+.ltag i{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.ltag.talk i{animation:blink .8s infinite}
+#lHead,#lFeat,#lBody,.lEye,#lIris{transform-box:view-box}
+.lEye{transform-box:fill-box;transform-origin:center}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--mute);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
+.stage video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+#live{transform:scaleX(-1)}
+.ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);text-align:center;padding:20px;font-size:15px}
+.badge{position:absolute;top:12px;left:12px;display:none;align-items:center;gap:8px;background:rgba(0,0,0,.6);padding:6px 12px;border-radius:999px;font-weight:700;font-size:14px}
+.badge i{width:11px;height:11px;border-radius:50%;background:var(--rec);animation:blink 1s infinite}
+.rec .badge{display:flex}
+@keyframes blink{50%{opacity:.2}}
+.flash{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0}
+.flash span{font:700 clamp(48px,10vw,120px)/1 "JetBrains Mono",monospace;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.8)}
+.flash.show{animation:pop 1.6s ease-out}
+.flash.min span{color:var(--ok)}.flash.cnt span{color:var(--warn)}
+@keyframes pop{0%{opacity:0;transform:scale(.8)}12%{opacity:1;transform:scale(1.05)}70%{opacity:1}100%{opacity:0}}
+.timer{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:14px 2px 8px;flex-wrap:wrap}
+#clock{font:700 clamp(44px,7vw,68px)/1 "JetBrains Mono",monospace;letter-spacing:-1px}
+#clock.warn{color:var(--warn)}
+#hint{color:var(--mute);font-size:14px}
+.track{position:relative;height:10px;background:#2a2e33;border-radius:99px;margin:6px 2px 26px}
+.track b{position:absolute;inset:0 auto 0 0;width:0;background:var(--ok);border-radius:99px;transition:width .2s linear}
+.track b.warn{background:var(--warn)}
+.tick{position:absolute;top:-4px;width:2px;height:18px;background:#5b626a}
+.tick em{position:absolute;top:20px;left:50%;transform:translateX(-50%);font:500 12px "JetBrains Mono",monospace;color:var(--mute);font-style:normal;white-space:nowrap}
+.tick.w{background:var(--warn)}.tick.w em{color:var(--warn)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+button{font:600 16px "IBM Plex Sans KR",sans-serif;min-height:48px;padding:0 20px;border-radius:10px;border:1px solid var(--line);background:#262a2f;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:hover:not(:disabled){background:#30353b}
+button:focus-visible{outline:3px solid #6aa8ff;outline-offset:2px}
+button:disabled{opacity:.35;cursor:not-allowed}
+#btnRec{background:var(--rec);border-color:var(--rec);color:#fff;flex:1 1 180px;justify-content:center}
+#btnRec.stop{background:#fff;color:#111;border-color:#fff}
+#btnDel{color:#ff8a82}
+.info{color:var(--mute);font-size:14px;margin:10px 2px 0}
+.opts{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:14px;color:var(--mute)}
+.opts label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.opts input{width:18px;height:18px}
+#autoDel{font-weight:600;color:var(--ink)}#autoDel.soon{color:var(--rec)}
+ul.log{list-style:none;margin:12px 0 0;padding:0;font:14px "JetBrains Mono",monospace;color:var(--mute);max-height:160px;overflow:auto}
+ul.log li{padding:3px 0;border-bottom:1px solid var(--line)}
+.err{color:#ff8a82}
+#green{position:fixed;inset:0;background:#22c55e;opacity:0;pointer-events:none;z-index:50}
+#green.on{opacity:.55}
+#txtBox{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+#txtBox h3{font-size:15px;margin:0 0 8px;color:var(--mute);font-weight:600}
+#txtOut{background:#111315;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:16px;line-height:1.7;white-space:pre-wrap;max-height:260px;overflow:auto;margin:0}
+#txtOut.empty{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="green"></div>
+<div id="inapp" hidden style="background:#ffb020;color:#111;padding:12px 16px;font-weight:600;text-align:center;line-height:1.5">
+  앱 안의 브라우저(카카오톡·인스타그램·네이버 앱 등)에서는 카메라·마이크가 막힐 수 있어요.<br>
+  오른쪽 위 메뉴의 <b>‘다른 브라우저로 열기’</b>를 눌러 <b>크롬</b>이나 <b>사파리</b>에서 열어 주세요.
+</div>
+<script>
+(function(){
+  var ua = navigator.userAgent || '';
+  if (/KAKAOTALK|Instagram|FBAN|FBAV|FB_IAB|Line\/|NAVER\(inapp|DaumApps|everytimeApp|; wv\)/i.test(ua))
+    document.getElementById('inapp').hidden = false;
+})();
+</script>
+<main>
+  <h1>웹캠 녹화기</h1>
+  <p class="sub">가운데 청자가 고개를 끄덕이며 눈을 맞춰요 · 1분마다 화면이 초록색으로 깜빡임 · 2분 40초부터는 10초마다 음성 카운트 · 녹화 음성을 텍스트로 변환 · 새로 녹화하거나 1분간 동작이 없으면 녹화본 자동 삭제</p>
+
+  <div class="grid">
+    <section class="card" id="camCard">
+      <h2>카메라 <span id="camState">꺼짐</span></h2>
+      <div class="stage">
+        <video id="live" autoplay muted playsinline></video>
+        <div class="ph" id="livePh">‘녹화 시작’을 누르면 카메라 권한을 요청합니다.</div>
+        <div class="badge"><i></i>REC</div>
+        <div class="flash" id="flash"><span id="flashTxt"></span></div>
+      </div>
+
+      <div class="timer">
+        <div id="clock">0:00</div>
+        <div id="hint">대기 중</div>
+      </div>
+      <div class="track" id="track"><b id="bar"></b></div>
+
+      <div class="row">
+        <button id="btnRec">● 녹화 시작</button>
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" id="optVoice" checked> 10초 카운트 음성</label>
+        <label><input type="checkbox" id="optBeep" checked> 알림음</label>
+      </div>
+      <ul class="log" id="log"></ul>
+    </section>
+
+    <section class="card" id="lisCard">
+      <h2>청자 <span id="lisState">듣는 중</span></h2>
+      <div class="lstage">
+        <svg viewBox="0 0 360 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="고개를 끄덕이며 듣는 여성 청자" id="lSvg">
+          <defs>
+            <linearGradient id="gWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#efe8de"/><stop offset="1" stop-color="#d9cfc2"/></linearGradient>
+            <radialGradient id="gLight" cx=".25" cy=".2" r=".6"><stop offset="0" stop-color="#fff8ec" stop-opacity=".9"/><stop offset="1" stop-color="#fff8ec" stop-opacity="0"/></radialGradient>
+            <radialGradient id="gFace" cx=".45" cy=".4" r=".7"><stop offset="0" stop-color="#f6d3b6"/><stop offset="1" stop-color="#e7b48f"/></radialGradient>
+            <linearGradient id="gTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f8a84"/><stop offset="1" stop-color="#356661"/></linearGradient>
+          </defs>
+          <rect width="360" height="400" fill="url(#gWall)"/>
+          <rect width="360" height="400" fill="url(#gLight)"/>
+          <rect x="268" y="40" width="64" height="150" rx="4" fill="#cfc4b5" opacity=".55"/>
+          <g id="lBody">
+            <path d="M28 400 C40 322 104 296 180 296 C256 296 320 322 332 400 Z" fill="url(#gTop)"/>
+            <path d="M150 297 L180 338 L210 297 Z" fill="#e9b893"/>
+            <path d="M150 297 L180 338 L210 297" fill="none" stroke="#2f5a56" stroke-width="3"/>
+          </g>
+          <rect x="157" y="222" width="46" height="80" rx="18" fill="#e7b48f"/>
+          <ellipse cx="180" cy="238" rx="24" ry="10" fill="#c9946f" opacity=".55"/>
+          <g id="lHead">
+            <path d="M108 160 C96 66 264 66 252 160 L266 306 C232 322 128 322 94 306 Z" fill="#3a2920"/>
+            <ellipse cx="118" cy="174" rx="10" ry="15" fill="#e7b48f"/>
+            <ellipse cx="242" cy="174" rx="10" ry="15" fill="#e7b48f"/>
+            <circle cx="117" cy="193" r="3.6" fill="#d9b25a"/>
+            <circle cx="243" cy="193" r="3.6" fill="#d9b25a"/>
+            <ellipse cx="180" cy="168" rx="62" ry="74" fill="url(#gFace)"/>
+            <g id="lFeat">
+              <path d="M141 147 Q156 139 170 145" fill="none" stroke="#4a3426" stroke-width="3.6" stroke-linecap="round"/>
+              <path d="M190 145 Q204 139 219 147" fill="none" stroke="#4a3426" stroke-width="3.6" stroke-linecap="round"/>
+              <g class="lEye"><ellipse cx="156" cy="166" rx="11.5" ry="7.8" fill="#fff"/><g class="lIris"><circle cx="156" cy="166" r="6.4" fill="#5a3d2b"/><circle cx="156" cy="166" r="3" fill="#1a110c"/><circle cx="158.3" cy="163.6" r="1.6" fill="#fff"/></g><path d="M144.5 163 Q156 155.5 167.5 163" fill="none" stroke="#2a1c14" stroke-width="2.4" stroke-linecap="round"/></g>
+              <g class="lEye"><ellipse cx="204" cy="166" rx="11.5" ry="7.8" fill="#fff"/><g class="lIris"><circle cx="204" cy="166" r="6.4" fill="#5a3d2b"/><circle cx="204" cy="166" r="3" fill="#1a110c"/><circle cx="206.3" cy="163.6" r="1.6" fill="#fff"/></g><path d="M192.5 163 Q204 155.5 215.5 163" fill="none" stroke="#2a1c14" stroke-width="2.4" stroke-linecap="round"/></g>
+              <ellipse cx="146" cy="190" rx="11" ry="6" fill="#e8897a" opacity=".28"/>
+              <ellipse cx="214" cy="190" rx="11" ry="6" fill="#e8897a" opacity=".28"/>
+              <path d="M180 172 Q175 188 181 193" fill="none" stroke="#c98d68" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M163 207 Q180 221 197 207 Q180 214 163 207 Z" fill="#c4645c"/>
+              <path d="M163 207 Q180 221 197 207" fill="none" stroke="#a24c46" stroke-width="2.2" stroke-linecap="round"/>
+            </g>
+            <path d="M116 160 C110 100 150 84 186 86 C228 88 252 118 246 160 C238 128 214 110 190 108 C162 108 132 124 116 160 Z" fill="#3a2920"/>
+            <path d="M186 90 C214 92 236 106 244 132" fill="none" stroke="#5a4232" stroke-width="3" opacity=".6" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <video id="lVid" loop muted playsinline hidden></video>
+        <div class="ltag" id="lTag"><i></i><span id="lTagTxt">듣는 중</span></div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button id="btnLVid">🎞 내 영상으로 바꾸기</button>
+        <button id="btnLDef" hidden>↺ 기본 청자</button>
+        <input type="file" id="lFile" accept="video/*" hidden>
+      </div>
+      <p class="info">말을 하다 잠깐 멈추면 고개를 끄덕이고, 계속 눈을 맞춰요. 실제 사람 영상을 <b>listener.mp4</b> 이름으로 이 파일과 같은 폴더에 두면 열 때마다 자동으로 그 영상이 반복 재생돼요.</p>
+    </section>
+
+    <section class="card">
+      <h2>녹화본 <span id="recState">없음</span></h2>
+      <div class="stage">
+        <video id="playback" playsinline controls></video>
+        <div class="ph" id="pbPh">녹화가 끝나고 저장되면 여기서 재생할 수 있어요.</div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button id="btnPlay" disabled>▶ 재생</button>
+        <button id="btnDel" disabled>🗑 삭제</button>
+        <button id="btnTxt" disabled>📝 텍스트 변환</button>
+      </div>
+      <p class="info" id="recInfo">아직 녹화본이 없습니다.</p>
+      <p class="info" id="autoDel" hidden></p>
+      <p class="info" id="txtHint">녹화를 하고 멈추면 텍스트 변환 버튼이 켜져요.</p>
+      <div id="txtBox" hidden>
+        <h3>녹화 음성 텍스트</h3>
+        <p id="txtOut"></p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const live = $('live'), pb = $('playback');
+const btnRec = $('btnRec'), btnPlay = $('btnPlay'), btnDel = $('btnDel'), btnTxt = $('btnTxt');
+const TRACK_MAX = 240; // 트랙 표시 길이(초) — 4분
+
+let stream = null, recorder = null, chunks = [], recBlob = null, recUrl = null, recExt = 'webm';
+let startT = 0, tickId = null, lastSec = -1, recording = false, saved = false;
+let audioCtx = null;
+
+const fmt = s => Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+const say = s => { const m = Math.floor(s/60), r = s%60; return (m? m+'분':'') + (r? ' '+r+'초':''); };
+
+// 트랙 눈금
+[60,120,160,180,240].forEach(s=>{
+  const t = document.createElement('div');
+  t.className = 'tick' + (s>=160 && s!==240 ? ' w' : '');
+  t.style.left = (s/TRACK_MAX*100) + '%';
+  const e = document.createElement('em'); e.textContent = fmt(s); t.appendChild(e);
+  $('track').appendChild(t);
+});
+
+function log(msg, cls){
+  const li = document.createElement('li');
+  li.textContent = msg; if (cls) li.className = cls;
+  $('log').prepend(li);
+}
+
+function beep(times, freq){
+  if (!$('optBeep').checked) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    for (let i=0;i<times;i++){
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      const t0 = audioCtx.currentTime + i*0.22;
+      o.frequency.value = freq; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001,t0);
+      g.gain.exponentialRampToValueAtTime(0.35,t0+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001,t0+0.18);
+      o.connect(g).connect(audioCtx.destination); o.start(t0); o.stop(t0+0.2);
+    }
+  }catch(e){}
+}
+
+function speak(text){
+  if (!$('optVoice').checked || !('speechSynthesis' in window)) return;
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR'; u.rate = 1.1;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+function flash(text, kind){
+  const f = $('flash');
+  $('flashTxt').textContent = text;
+  f.className = 'flash ' + kind;
+  void f.offsetWidth;
+  f.classList.add('show');
+}
+
+// 1분 알림: 화면 전체를 초록색으로 3번 깜빡임
+let greenT = [];
+function greenBlink(){
+  greenT.forEach(clearTimeout); greenT = [];
+  const g = $('green');
+  for (let i=0;i<6;i++) greenT.push(setTimeout(() => g.classList.toggle('on', i%2===0), i*300));
+  greenT.push(setTimeout(() => g.classList.remove('on'), 1800));
+}
+
+// 알림 판단: 매 정각 1분(초록 깜빡임) + 2:40부터 10초 단위(음성 카운트)
+function checkAlarm(s){
+  const isMinute = s>0 && s%60===0;
+  const isCount = s>=160 && s%10===0;
+  if (!isMinute && !isCount) return;
+  if (isMinute){
+    greenBlink(); beep(2, 880); flash(fmt(s), 'min');
+    log(fmt(s) + '  🟩 ' + (s/60) + '분 경과');
+  }
+  if (isCount){
+    if (!isMinute){ beep(1, 1200); flash(fmt(s), 'cnt'); }
+    speak(say(s));
+    log(fmt(s) + '  ⏱ 카운트');
+  }
+}
+
+// 음성 → 텍스트 (녹화하는 동안 브라우저 음성 인식으로 받아 적음)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let sr = null, srOn = false, srFinal = '', srInterim = '', srErr = '';
+function startSR(){
+  srFinal = ''; srInterim = ''; srErr = '';
+  if (!SR){ srErr = 'unsupported'; return; }
+  srOn = true;
+  sr = new SR();
+  sr.lang = 'ko-KR'; sr.continuous = true; sr.interimResults = true;
+  sr.onresult = e => {
+    srInterim = '';
+    for (let i=e.resultIndex;i<e.results.length;i++){
+      const r = e.results[i];
+      if (r.isFinal) srFinal += r[0].transcript.trim() + '\n';
+      else srInterim += r[0].transcript;
+    }
+  };
+  sr.onerror = e => {
+    if (e.error==='no-speech' || e.error==='aborted') return;
+    srErr = e.error;
+    log('🎤 음성 인식 오류: ' + e.error, 'err');
+    if (['not-allowed','service-not-allowed','network','audio-capture'].includes(e.error)) srOn = false;
+  };
+  sr.onend = () => {
+    if (srInterim.trim()){ srFinal += srInterim.trim() + '\n'; srInterim = ''; }
+    if (srOn){ try{ sr.start(); }catch(_){} } // 조용하면 끊기므로 녹화 중엔 다시 시작
+  };
+  sr.onstart = () => { if (!srLogged){ srLogged = true; log('🎤 음성 인식 시작'); } };
+  srLogged = false;
+  try{ sr.start(); }catch(e){ srErr = 'start'; log('🎤 음성 인식을 시작하지 못했어요', 'err'); }
+}
+let srLogged = false;
+function stopSR(){ srOn = false; try{ sr && sr.stop(); }catch(_){} }
+function clearTxt(){
+  srFinal = ''; srInterim = ''; srErr = '';
+  $('txtBox').hidden = true; $('txtOut').textContent = '';
+}
+function showTxt(){
+  const out = $('txtOut'), text = (srFinal + srInterim).trim();
+  $('txtBox').hidden = false;
+  out.classList.toggle('empty', !text);
+  if (text) out.textContent = text;
+  else if (srErr==='unsupported') out.textContent = '이 브라우저는 음성 인식을 지원하지 않아요. Chrome에서 열어 주세요.';
+  else if (srErr==='network') out.textContent = '음성 인식에는 인터넷 연결이 필요해요. 연결을 확인하고 다시 녹화해 주세요.';
+  else if (srErr==='not-allowed' || srErr==='service-not-allowed') out.textContent = '음성 인식 권한이 막혀 있어요. 마이크 권한을 허용하고 다시 녹화해 주세요.';
+  else out.textContent = '인식된 음성이 없어요.';
+}
+
+function tick(){
+  const s = Math.floor((performance.now()-startT)/1000);
+  if (s === lastSec) return;
+  // 탭이 잠시 멈췄다 돌아와도 놓친 알림은 마지막 것만 울림
+  const prev = lastSec; lastSec = s;
+  $('clock').textContent = fmt(s);
+  const warn = s>=160;
+  $('clock').classList.toggle('warn', warn);
+  const bar = $('bar'); bar.classList.toggle('warn', warn);
+  bar.style.width = Math.min(100, s/TRACK_MAX*100) + '%';
+  if (s < 60) $('hint').textContent = '1분 알림까지 ' + (60-s) + '초';
+  else if (s < 160) $('hint').textContent = (s<120 ? '2분 알림까지 ' + (120-s) : '10초 카운트 시작까지 ' + (160-s)) + '초';
+  else $('hint').textContent = '10초 단위 카운트 중 · 다음 ' + fmt(Math.floor(s/10)*10+10);
+  if (s > prev) checkAlarm(s);
+}
+
+async function ensureCamera(){
+  if (stream) return stream;
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('이 브라우저는 웹캠 녹화를 지원하지 않아요. Chrome·Edge·Firefox 최신 버전에서 열어 주세요.');
+  stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}}, audio:true});
+  live.srcObject = stream;
+  $('livePh').style.display = 'none';
+  $('camState').textContent = '켜짐';
+  return stream;
+}
+
+function pickType(){
+  const list = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+  for (const t of list) if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t;
+  return '';
+}
+
+// 저장 후 1분 동안 아무 동작이 없으면 녹화본 자동 삭제
+const IDLE_LIMIT = 60;
+let lastAct = performance.now(), idleId = null;
+function touch(){ lastAct = performance.now(); }
+['pointerdown','pointermove','keydown','wheel','touchstart','scroll'].forEach(ev =>
+  window.addEventListener(ev, touch, {passive:true, capture:true}));
+function startIdleWatch(){
+  stopIdleWatch(); touch();
+  $('autoDel').hidden = false;
+  idleId = setInterval(() => {
+    if (!saved){ stopIdleWatch(); return; }
+    if (!pb.paused) touch(); // 재생 중에는 동작 중으로 봄
+    const left = Math.ceil(IDLE_LIMIT - (performance.now()-lastAct)/1000);
+    const el = $('autoDel');
+    if (left <= 0){
+      stopIdleWatch();
+      deleteRecording(false, '1분 동안 동작이 없어서 녹화본을 자동 삭제했어요.');
+      return;
+    }
+    el.textContent = '아무 동작이 없으면 ' + left + '초 뒤 자동 삭제돼요.';
+    el.classList.toggle('soon', left <= 10);
+  }, 250);
+}
+function stopIdleWatch(){
+  clearInterval(idleId); idleId = null;
+  $('autoDel').hidden = true;
+}
+
+function deleteRecording(silent, reason){
+  stopIdleWatch();
+  pb.pause(); pb.removeAttribute('src'); pb.load();
+  if (recUrl) URL.revokeObjectURL(recUrl);
+  recUrl = null; recBlob = null; saved = false; hasTake = false;
+  clearTxt();
+  $('pbPh').style.display = '';
+  $('recState').textContent = '없음';
+  $('recInfo').textContent = reason || (silent ? '새 녹화를 시작해서 이전 녹화본을 삭제했어요.' : '녹화본을 삭제했어요.');
+  updateButtons();
+  if (!silent) log(reason ? '⌛ 1분 무동작 → 자동 삭제' : '녹화본 삭제');
+}
+
+let hasTake = false; // 녹화를 한 번 멈춘 뒤 ~ 삭제/새 녹화 전까지 true
+function updateButtons(){
+  btnPlay.disabled = !saved || recording;
+  btnDel.disabled = !saved || recording;
+  btnTxt.disabled = !hasTake || recording;
+  const h = $('txtHint');
+  if (recording) h.textContent = '🎤 녹화 중 음성을 받아 적고 있어요. 녹화를 멈추면 텍스트 변환 버튼이 켜져요.';
+  else if (!hasTake) h.textContent = '녹화를 하고 멈추면 텍스트 변환 버튼이 켜져요.';
+  else h.textContent = '';
+}
+
+async function startRec(){
+  try{
+    await ensureCamera();
+  }catch(e){
+    const msg = e.name==='NotAllowedError' ? '카메라/마이크 권한이 거부됐어요. 주소창의 권한 설정에서 허용해 주세요.' : (e.message || '카메라를 열 수 없어요.');
+    $('hint').textContent = msg; log(msg, 'err'); return;
+  }
+  // 다음 녹화 시작 시 이전 녹화본 자동 삭제
+  if (recBlob || recUrl || hasTake) deleteRecording(true);
+  clearTxt(); hasTake = false;
+
+  const type = pickType();
+  recExt = type.includes('mp4') ? 'mp4' : 'webm';
+  chunks = [];
+  recorder = new MediaRecorder(stream, type ? {mimeType:type} : undefined);
+  recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  recorder.onstop = onSaved;
+  recorder.start(1000);
+  startSR();
+
+  try{ audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume(); }catch(e){}
+  attachMic();
+  recording = true; saved = false;
+  startT = performance.now(); lastSec = -1;
+  $('camCard').classList.add('rec');
+  btnRec.textContent = '■ 녹화 중지'; btnRec.classList.add('stop');
+  $('recState').textContent = '녹화 중…';
+  $('log').innerHTML = '';
+  log('0:00  녹화 시작');
+  tick(); tickId = setInterval(tick, 100);
+  updateButtons();
+}
+
+function stopRec(){
+  if (!recorder || recorder.state==='inactive') return;
+  clearInterval(tickId); tickId = null;
+  const s = Math.floor((performance.now()-startT)/1000);
+  log(fmt(s) + '  녹화 중지 — 저장 중…');
+  try{ recorder.stop(); }catch(e){}
+  stopSR();
+  recording = false; hasTake = true;
+  // 저장 신호가 3초 안에 안 오면 직접 마무리
+  saveGuard = setTimeout(() => { if (!saved) onSaved(); }, 3000);
+  $('camCard').classList.remove('rec');
+  btnRec.textContent = '● 녹화 시작'; btnRec.classList.remove('stop');
+  btnRec.disabled = true;
+  $('hint').textContent = '저장 중…';
+  $('recState').textContent = '저장 중…';
+  try{ speechSynthesis.cancel(); }catch(e){}
+}
+
+let saveGuard = null;
+function onSaved(){
+  clearTimeout(saveGuard);
+  if (saved) return;
+  const dur = lastSec;
+  recBlob = new Blob(chunks, {type: recorder.mimeType || 'video/webm'});
+  chunks = [];
+  recUrl = URL.createObjectURL(recBlob);
+  pb.src = recUrl;
+  saved = true;
+  $('pbPh').style.display = 'none';
+  $('recState').textContent = '저장됨';
+  const mb = (recBlob.size/1048576).toFixed(1);
+  $('recInfo').textContent = '녹화 시간 ' + fmt(dur) + ' · ' + mb + ' MB · 새로 녹화하면 이 녹화본은 삭제돼요.';
+  $('hint').textContent = '저장 완료 (' + fmt(dur) + ')';
+  log(fmt(dur) + '  ✅ 저장 완료');
+  btnRec.disabled = false;
+  updateButtons();
+  startIdleWatch();
+}
+
+// ───── 청자 애니메이션 ─────
+const lHead = $('lHead'), lFeat = $('lFeat'), lBody = $('lBody');
+const lEyes = [...document.querySelectorAll('.lEye')], lIris = [...document.querySelectorAll('.lIris')];
+const rnd = (a,b) => a + Math.random()*(b-a);
+let nodding = false, lastNod = 0;
+lHead.style.transformOrigin = '180px 250px';
+lFeat.style.transformOrigin = '180px 250px';
+
+function nod(times){
+  if (nodding || !$('lVid').hidden) return;
+  nodding = true; lastNod = performance.now();
+  times = times || (Math.random() < .55 ? 1 : 2);
+  const depth = rnd(7, 11), hk = [], fk = [];
+  for (let i=0;i<times;i++){
+    const d = i ? depth*.7 : depth;
+    hk.push({transform:'translateY(0) rotate(0deg)'}, {transform:`translateY(${d}px) rotate(${rnd(-1.2,.6)}deg)`});
+    fk.push({transform:'translateY(0)'}, {transform:`translateY(${d*.45}px)`});
+  }
+  hk.push({transform:'translateY(0) rotate(0deg)'}); fk.push({transform:'translateY(0)'});
+  const dur = times*rnd(480,620);
+  lFeat.animate(fk, {duration:dur, easing:'ease-in-out'});
+  lHead.animate(hk, {duration:dur, easing:'ease-in-out'}).onfinish = () => { nodding = false; };
+}
+function blink(){
+  lEyes.forEach(e => e.animate([{transform:'scaleY(1)'},{transform:'scaleY(.08)'},{transform:'scaleY(1)'}], {duration:170, easing:'ease-in-out'}));
+  if (Math.random() < .15) setTimeout(blink, 260); // 가끔 두 번 깜빡
+  setTimeout(blink, rnd(2200, 5600));
+}
+// 시선: 대부분 정면(눈맞춤), 아주 살짝만 움직임
+function gaze(){
+  const x = Math.random() < .7 ? rnd(-.6,.6) : rnd(-1.8,1.8), y = rnd(-.6,.8);
+  lIris.forEach(g => g.getAnimations().forEach(a => a.commitStyles && (a.commitStyles(), a.cancel())));
+  lIris.forEach(g => g.animate([{transform:g.dataset.t||'translate(0,0)'},{transform:`translate(${x}px,${y}px)`}], {duration:120, fill:'forwards'}));
+  lIris.forEach(g => g.dataset.t = `translate(${x}px,${y}px)`);
+  setTimeout(gaze, rnd(1200, 3200));
+}
+lBody.style.transformOrigin = '180px 400px';
+lBody.animate([{transform:'scaleY(1)'},{transform:'scaleY(1.012)'}], {duration:3800, iterations:Infinity, direction:'alternate', easing:'ease-in-out'});
+// 가만히 있어도 가끔 끄덕임
+function idleNod(){
+  if (performance.now() - lastNod > 4000) nod();
+  setTimeout(idleNod, talking ? rnd(4000, 7000) : rnd(6000, 11000));
+}
+
+// 마이크 소리에 반응: 말하다 잠깐 멈추면 끄덕임
+let analyser = null, talking = false, talkMs = 0, quietMs = 0, floor = 0.01;
+function attachMic(){
+  if (analyser || !stream || !audioCtx || !stream.getAudioTracks().length) return;
+  try{
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024;
+    src.connect(analyser);
+    const buf = new Float32Array(analyser.fftSize);
+    setInterval(() => {
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0; for (const v of buf) sum += v*v;
+      const rms = Math.sqrt(sum/buf.length);
+      floor = Math.min(Math.max(floor*0.995 + rms*0.005, 0.004), 0.05);
+      const speaking = rms > Math.max(0.02, floor*2.5);
+      if (speaking){ talkMs += 100; quietMs = 0; }
+      else { quietMs += 100; }
+      if (talkMs > 300 && quietMs === 0) setTalking(true);
+      if (quietMs >= 350 && talkMs > 700){ nod(); talkMs = 0; }
+      if (quietMs >= 1500){ talkMs = 0; setTalking(false); }
+    }, 100);
+  }catch(e){}
+}
+function setTalking(v){
+  if (talking === v) return;
+  talking = v;
+  $('lTag').classList.toggle('talk', v);
+  $('lTagTxt').textContent = v ? '경청 중' : '듣는 중';
+}
+blink(); gaze(); setTimeout(idleNod, 2500);
+
+// 내 영상으로 바꾸기
+let lVidUrl = null;
+$('btnLVid').addEventListener('click', () => $('lFile').click());
+$('lFile').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (lVidUrl) URL.revokeObjectURL(lVidUrl);
+  lVidUrl = URL.createObjectURL(f);
+  const v = $('lVid'); v.src = lVidUrl; v.hidden = false; v.play().catch(()=>{});
+  $('lSvg').style.visibility = 'hidden'; $('lTag').hidden = true;
+  $('btnLDef').hidden = false; $('lisState').textContent = f.name;
+  e.target.value = '';
+});
+// 같은 폴더에 listener.mp4가 있으면 자동으로 그 영상을 청자로 사용
+(() => {
+  const v = $('lVid');
+  const tryNext = names => {
+    if (!names.length){ v.onerror = v.onloadeddata = null; v.removeAttribute('src'); return; }
+    const n = names.shift();
+    v.onerror = () => tryNext(names);
+    v.onloadeddata = () => {
+      v.onerror = v.onloadeddata = null; v.hidden = false; v.play().catch(()=>{});
+      $('lSvg').style.visibility = 'hidden'; $('lTag').hidden = true;
+      $('btnLDef').hidden = false; $('lisState').textContent = n;
+    };
+    v.src = n;
+  };
+  tryNext(['listener.mp4', 'listener.webm', 'listener.mov']);
+})();
+
+$('btnLDef').addEventListener('click', () => {
+  const v = $('lVid'); v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true;
+  if (lVidUrl) URL.revokeObjectURL(lVidUrl); lVidUrl = null;
+  $('lSvg').style.visibility = ''; $('lTag').hidden = false;
+  $('btnLDef').hidden = true; $('lisState').textContent = '듣는 중';
+});
+
+btnRec.addEventListener('click', () => recording ? stopRec() : startRec());
+btnPlay.addEventListener('click', () => {
+  if (!saved) return;
+  if (pb.paused){ pb.play().catch(()=>{}); } else { pb.pause(); }
+});
+pb.addEventListener('play', () => { btnPlay.textContent = '❚❚ 일시정지'; });
+pb.addEventListener('pause', () => { btnPlay.textContent = '▶ 재생'; });
+pb.addEventListener('ended', () => { btnPlay.textContent = '▶ 재생'; });
+// 저장 전에는 재생 막기
+pb.addEventListener('play', () => { if (!saved) pb.pause(); });
+btnDel.addEventListener('click', () => { if (saved) deleteRecording(false); });
+btnTxt.addEventListener('click', () => { if (hasTake) showTxt(); });
+document.addEventListener('keydown', e => {
+  if (e.code==='Space' && e.target===document.body){ e.preventDefault(); btnRec.click(); }
+});
+}
+</script>
+</body>
+</html>
