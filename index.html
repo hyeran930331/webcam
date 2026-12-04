@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#111315;--panel:#1b1e21;--line:#2c3035;--ink:#eef0f2;--mute:#9aa1a9;--rec:#ff3b30;--warn:#ffb020;--ok:#34c76f}
+:root{color-scheme:dark;--bg:#111315;--panel:#1b1e21;--line:#2c3035;--ink:#eef0f2;--mute:#9aa1a9;--rec:#ff3b30;--warn:#ff4d4d;--ok:#34c76f}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif}
@@ -38,7 +38,7 @@ h1{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 4px}
 .flash{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0}
 .flash span{font:700 clamp(48px,10vw,120px)/1 "JetBrains Mono",monospace;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.8)}
 .flash.show{animation:pop 1.6s ease-out}
-.flash.min span{color:var(--ok)}.flash.cnt span{color:var(--warn)}
+.flash.min span{color:var(--ok)}.flash.cnt span{color:#ff4d4d}
 @keyframes pop{0%{opacity:0;transform:scale(.8)}12%{opacity:1;transform:scale(1.05)}70%{opacity:1}100%{opacity:0}}
 .timer{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:14px 2px 8px;flex-wrap:wrap}
 #clock{font:700 clamp(44px,7vw,68px)/1 "JetBrains Mono",monospace;letter-spacing:-1px}
@@ -90,7 +90,7 @@ ul.log li{padding:3px 0;border-bottom:1px solid var(--line)}
 </script>
 <main>
   <h1>웹캠 녹화기</h1>
-  <p class="sub">가운데 청자가 고개를 끄덕이며 눈을 맞춰요 · 1분마다 화면이 초록색으로 깜빡임 · 2분 40초부터는 10초마다 음성 카운트 · 녹화 음성을 텍스트로 변환 · 새로 녹화하거나 1분간 동작이 없으면 녹화본 자동 삭제</p>
+  <p class="sub">가운데 청자가 고개를 끄덕이며 눈을 맞춰요 · 1분마다 화면이 초록색으로 깜빡임 · 2분 30초부터는 10초마다 화면이 빨간색으로 깜빡임 · 소리 알림 없음 · 녹화 음성을 텍스트로 변환 · 새로 녹화하거나 1분간 동작이 없으면 녹화본 자동 삭제</p>
 
   <div class="grid">
     <section class="card" id="camCard">
@@ -110,10 +110,6 @@ ul.log li{padding:3px 0;border-bottom:1px solid var(--line)}
 
       <div class="row">
         <button id="btnRec">● 녹화 시작</button>
-      </div>
-      <div class="opts">
-        <label><input type="checkbox" id="optVoice" checked> 10초 카운트 음성</label>
-        <label><input type="checkbox" id="optBeep" checked> 알림음</label>
       </div>
       <ul class="log" id="log"></ul>
     </section>
@@ -208,9 +204,9 @@ const fmt = s => Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
 const say = s => { const m = Math.floor(s/60), r = s%60; return (m? m+'분':'') + (r? ' '+r+'초':''); };
 
 // 트랙 눈금
-[60,120,160,180,240].forEach(s=>{
+[60,120,150,180,240].forEach(s=>{
   const t = document.createElement('div');
-  t.className = 'tick' + (s>=160 && s!==240 ? ' w' : '');
+  t.className = 'tick' + (s>=150 && s!==240 ? ' w' : '');
   t.style.left = (s/TRACK_MAX*100) + '%';
   const e = document.createElement('em'); e.textContent = fmt(s); t.appendChild(e);
   $('track').appendChild(t);
@@ -222,31 +218,6 @@ function log(msg, cls){
   $('log').prepend(li);
 }
 
-function beep(times, freq){
-  if (!$('optBeep').checked) return;
-  try{
-    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
-    for (let i=0;i<times;i++){
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      const t0 = audioCtx.currentTime + i*0.22;
-      o.frequency.value = freq; o.type = 'sine';
-      g.gain.setValueAtTime(0.0001,t0);
-      g.gain.exponentialRampToValueAtTime(0.35,t0+0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001,t0+0.18);
-      o.connect(g).connect(audioCtx.destination); o.start(t0); o.stop(t0+0.2);
-    }
-  }catch(e){}
-}
-
-function speak(text){
-  if (!$('optVoice').checked || !('speechSynthesis' in window)) return;
-  try{
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ko-KR'; u.rate = 1.1;
-    speechSynthesis.speak(u);
-  }catch(e){}
-}
 
 function flash(text, kind){
   const f = $('flash');
@@ -256,28 +227,25 @@ function flash(text, kind){
   f.classList.add('show');
 }
 
-// 1분 알림: 화면 전체를 초록색으로 3번 깜빡임
+// 화면 전체 깜빡임 (1분: 초록, 2:30부터 10초마다: 빨강)
 let greenT = [];
-function greenBlink(){
+function greenBlink(color){
   greenT.forEach(clearTimeout); greenT = [];
   const g = $('green');
+  g.style.background = color || '#22c55e';
   for (let i=0;i<6;i++) greenT.push(setTimeout(() => g.classList.toggle('on', i%2===0), i*300));
   greenT.push(setTimeout(() => g.classList.remove('on'), 1800));
 }
 
-// 알림 판단: 매 정각 1분(초록 깜빡임) + 2:40부터 10초 단위(음성 카운트)
+// 알림 판단 (소리 없음): 1:00·2:00 초록 깜빡임, 2:30부터 10초마다 빨강 깜빡임
+const RED_FROM = 150;
 function checkAlarm(s){
-  const isMinute = s>0 && s%60===0;
-  const isCount = s>=160 && s%10===0;
-  if (!isMinute && !isCount) return;
-  if (isMinute){
-    greenBlink(); beep(2, 880); flash(fmt(s), 'min');
+  if (s >= RED_FROM && s%10 === 0){
+    greenBlink('#ef2b2b'); flash(fmt(s), 'cnt');
+    log(fmt(s) + '  🟥 ' + say(s));
+  } else if (s > 0 && s%60 === 0){
+    greenBlink('#22c55e'); flash(fmt(s), 'min');
     log(fmt(s) + '  🟩 ' + (s/60) + '분 경과');
-  }
-  if (isCount){
-    if (!isMinute){ beep(1, 1200); flash(fmt(s), 'cnt'); }
-    speak(say(s));
-    log(fmt(s) + '  ⏱ 카운트');
   }
 }
 
@@ -335,13 +303,13 @@ function tick(){
   // 탭이 잠시 멈췄다 돌아와도 놓친 알림은 마지막 것만 울림
   const prev = lastSec; lastSec = s;
   $('clock').textContent = fmt(s);
-  const warn = s>=160;
+  const warn = s>=RED_FROM;
   $('clock').classList.toggle('warn', warn);
   const bar = $('bar'); bar.classList.toggle('warn', warn);
   bar.style.width = Math.min(100, s/TRACK_MAX*100) + '%';
   if (s < 60) $('hint').textContent = '1분 알림까지 ' + (60-s) + '초';
-  else if (s < 160) $('hint').textContent = (s<120 ? '2분 알림까지 ' + (120-s) : '10초 카운트 시작까지 ' + (160-s)) + '초';
-  else $('hint').textContent = '10초 단위 카운트 중 · 다음 ' + fmt(Math.floor(s/10)*10+10);
+  else if (s < RED_FROM) $('hint').textContent = (s<120 ? '2분 알림까지 ' + (120-s) : '빨간 알림 시작까지 ' + (RED_FROM-s)) + '초';
+  else $('hint').textContent = '빨간 알림 중 · 다음 ' + fmt(Math.floor(s/10)*10+10);
   if (s > prev) checkAlarm(s);
 }
 
@@ -461,7 +429,6 @@ function stopRec(){
   btnRec.disabled = true;
   $('hint').textContent = '저장 중…';
   $('recState').textContent = '저장 중…';
-  try{ speechSynthesis.cancel(); }catch(e){}
 }
 
 let saveGuard = null;
