@@ -17,6 +17,15 @@ h1{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 4px}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr) minmax(0,1fr);gap:18px;align-items:start}
 @media(max-width:1100px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#lisCard{grid-column:1/-1;order:-1}#lisCard .lstage{aspect-ratio:16/10;max-height:62vh}}
 @media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}#lisCard .lstage{aspect-ratio:4/5}}
+.tabs{display:flex;gap:6px;margin:0 0 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:none;color:var(--mute);min-height:46px;padding:0 18px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink);background:#1b1e21}
+body.mode-script .grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"cam rec" "scr rec"}
+body.mode-script #camCard{grid-area:cam}body.mode-script #recCard{grid-area:rec}body.mode-script #scrCard{grid-area:scr}
+@media(max-width:700px){body.mode-script .grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"cam" "scr" "rec"}}
+#script{width:100%;min-height:300px;resize:vertical;background:#111315;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font:var(--scr-size,20px)/1.75 "IBM Plex Sans KR",sans-serif}
+#script:focus-visible{outline:3px solid #6aa8ff;outline-offset:1px}
+#scrStat{font-variant-numeric:tabular-nums}#scrStat.over{color:var(--warn)}
 .lstage{position:relative;aspect-ratio:9/10;border-radius:10px;overflow:hidden;background:#e6dfd5}
 .lstage svg,.lstage video{position:absolute;inset:0;width:100%;height:100%;display:block}
 .lstage video{object-fit:cover;background:#000}
@@ -90,7 +99,12 @@ ul.log li{padding:3px 0;border-bottom:1px solid var(--line)}
 </script>
 <main>
   <h1>웹캠 녹화기</h1>
-  <p class="sub">가운데 청자가 고개를 끄덕이며 눈을 맞춰요 · 1분마다 화면이 초록색으로 깜빡임 · 2분 30초부터는 10초마다 화면이 빨간색으로 깜빡임 · 소리 알림 없음 · 녹화 음성을 텍스트로 변환 · 새로 녹화하거나 1분간 동작이 없으면 녹화본 자동 삭제</p>
+  <p class="sub">1분마다 화면이 초록색으로 깜빡임 · 2분 30초부터는 10초마다 화면이 빨간색으로 깜빡임 · 소리 알림 없음 · 녹화 음성을 텍스트로 변환 · 새로 녹화하거나 1분간 동작이 없으면 녹화본 자동 삭제</p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tabPractice" aria-selected="true">👩 청자 보며 연습</button>
+    <button role="tab" id="tabScript" aria-selected="false">📄 원고 보며 녹화</button>
+  </div>
 
   <div class="grid">
     <section class="card" id="camCard">
@@ -167,7 +181,7 @@ ul.log li{padding:3px 0;border-bottom:1px solid var(--line)}
       <p class="info">말을 하다 잠깐 멈추면 고개를 끄덕이고, 계속 눈을 맞춰요. 실제 사람 영상을 <b>listener.mp4</b> 이름으로 이 파일과 같은 폴더에 두면 열 때마다 자동으로 그 영상이 반복 재생돼요.</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="recCard">
       <h2>녹화본 <span id="recState">없음</span></h2>
       <div class="stage">
         <video id="playback" playsinline controls></video>
@@ -186,6 +200,17 @@ ul.log li{padding:3px 0;border-bottom:1px solid var(--line)}
         <h3>녹화 음성 텍스트</h3>
         <p id="txtOut"></p>
       </div>
+    </section>
+
+    <section class="card" id="scrCard" hidden>
+      <h2>원고 <span id="scrStat">0자 · 예상 0:00</span></h2>
+      <textarea id="script" spellcheck="false" placeholder="여기에 원고를 쓰거나 붙여 넣으세요. 녹화하면서 보고 읽을 수 있어요."></textarea>
+      <div class="row" style="margin-top:12px">
+        <button id="fontDown" aria-label="글자 작게">가−</button>
+        <button id="fontUp" aria-label="글자 크게">가+</button>
+        <button id="scrClear">지우기</button>
+      </div>
+      <p class="info">원고는 이 브라우저에 자동으로 저장돼요. 예상 시간은 1분에 약 300자(공백 제외)로 읽는다고 보고 계산해요.</p>
     </section>
   </div>
 </main>
@@ -485,7 +510,7 @@ function blink(){
 // 시선: 대부분 정면(눈맞춤), 아주 살짝만 움직임
 function gaze(){
   const x = Math.random() < .7 ? rnd(-.6,.6) : rnd(-1.8,1.8), y = rnd(-.6,.8);
-  lIris.forEach(g => g.getAnimations().forEach(a => a.commitStyles && (a.commitStyles(), a.cancel())));
+  lIris.forEach(g => g.getAnimations().forEach(a => { try{ a.commitStyles && a.commitStyles(); }catch(e){} a.cancel(); }));
   lIris.forEach(g => g.animate([{transform:g.dataset.t||'translate(0,0)'},{transform:`translate(${x}px,${y}px)`}], {duration:120, fill:'forwards'}));
   lIris.forEach(g => g.dataset.t = `translate(${x}px,${y}px)`);
   setTimeout(gaze, rnd(1200, 3200));
@@ -564,6 +589,50 @@ $('btnLDef').addEventListener('click', () => {
   $('lSvg').style.visibility = ''; $('lTag').hidden = false;
   $('btnLDef').hidden = true; $('lisState').textContent = '듣는 중';
 });
+
+// ───── 탭 ─────
+function setTab(t){
+  const script = t === 'script';
+  document.body.classList.toggle('mode-script', script);
+  $('tabPractice').setAttribute('aria-selected', String(!script));
+  $('tabScript').setAttribute('aria-selected', String(script));
+  $('lisCard').hidden = script;
+  $('scrCard').hidden = !script;
+}
+$('tabPractice').addEventListener('click', () => { location.hash = 'practice'; setTab('practice'); });
+$('tabScript').addEventListener('click', () => { location.hash = 'script'; setTab('script'); });
+window.addEventListener('hashchange', () => setTab(location.hash === '#script' ? 'script' : 'practice'));
+setTab(location.hash === '#script' ? 'script' : 'practice');
+
+// ───── 원고 ─────
+const scr = $('script');
+const store = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
+let scrSize = Number(store.get('scrSize')) || 20;
+function applySize(){ scr.style.setProperty('--scr-size', scrSize + 'px'); store.set('scrSize', scrSize); }
+function updateStat(){
+  const n = scr.value.replace(/\s/g, '').length;
+  const sec = Math.round(n / 300 * 60);
+  const st = $('scrStat');
+  st.textContent = n.toLocaleString() + '자 · 예상 ' + fmt(sec) + (sec > 150 ? ' (2:30 넘음)' : '');
+  st.classList.toggle('over', sec > 150);
+}
+scr.value = store.get('script') || '';
+let saveT = null;
+scr.addEventListener('input', () => { updateStat(); clearTimeout(saveT); saveT = setTimeout(() => store.set('script', scr.value), 300); });
+$('fontDown').addEventListener('click', () => { scrSize = Math.max(14, scrSize - 2); applySize(); });
+$('fontUp').addEventListener('click', () => { scrSize = Math.min(40, scrSize + 2); applySize(); });
+$('scrClear').addEventListener('click', () => {
+  const b = $('scrClear');
+  if (!scr.value) return;
+  if (b.dataset.confirm){
+    delete b.dataset.confirm; b.textContent = '지우기';
+    scr.value = ''; store.set('script', ''); updateStat();
+  } else {
+    b.dataset.confirm = '1'; b.textContent = '정말 지울까요?';
+    setTimeout(() => { if (b.dataset.confirm){ delete b.dataset.confirm; b.textContent = '지우기'; } }, 3000);
+  }
+});
+applySize(); updateStat();
 
 btnRec.addEventListener('click', () => recording ? stopRec() : startRec());
 btnPlay.addEventListener('click', () => {
