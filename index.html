@@ -23,6 +23,10 @@ h1{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 4px}
 body.mode-script .grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"cam rec" "scr rec"}
 body.mode-script #camCard{grid-area:cam}body.mode-script #recCard{grid-area:rec}body.mode-script #scrCard{grid-area:scr}
 @media(max-width:700px){body.mode-script .grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"cam" "scr" "rec"}}
+body.mode-script .timer,body.mode-script .track{display:none}
+body.mode-script #live{object-fit:cover}
+body.mode-script #camCard .row{margin-top:14px}
+.tabs button:disabled{opacity:.4}
 #scrText{width:100%;min-height:300px;resize:vertical;background:#111315;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font:var(--scr-size,20px)/1.75 "IBM Plex Sans KR",sans-serif}
 #scrText:focus-visible{outline:3px solid #6aa8ff;outline-offset:1px}
 #scrStat{font-variant-numeric:tabular-nums}#scrStat.over{color:var(--warn)}
@@ -99,7 +103,7 @@ ul.log li{padding:3px 0;border-bottom:1px solid var(--line)}
 </script>
 <main>
   <h1>웹캠 녹화기</h1>
-  <p class="sub">1분마다 화면이 초록색으로 깜빡임 · 2분 30초부터는 10초마다 화면이 빨간색으로 깜빡임 · 소리 알림 없음 · 녹화 음성을 텍스트로 변환 · 새로 녹화하거나 1분간 동작이 없으면 녹화본 자동 삭제</p>
+  <p class="sub" id="sub">1분마다 화면이 초록색으로 깜빡임 · 2분 30초부터는 10초마다 화면이 빨간색으로 깜빡임 · 소리 알림 없음 · 녹화 음성을 텍스트로 변환 · 새로 녹화하거나 1분간 동작이 없으면 녹화본 자동 삭제</p>
 
   <div class="tabs" role="tablist">
     <button role="tab" id="tabPractice" aria-selected="true">👩 청자 보며 연습</button>
@@ -266,6 +270,7 @@ function greenBlink(color){
 // 알림 판단 (소리 없음): 1:00·2:00 초록 깜빡임, 2:30부터 10초마다 빨강 깜빡임
 const RED_FROM = 150;
 function checkAlarm(s){
+  if (document.body.classList.contains('mode-script')) return;
   if (s >= RED_FROM && s%10 === 0){
     greenBlink('#ef2b2b'); flash(fmt(s), 'cnt');
     log(fmt(s) + '  🟥 ' + say(s));
@@ -349,6 +354,31 @@ async function ensureCamera(){
   return stream;
 }
 
+let landStop = null;
+async function landscapeStream(){
+  if (!live.videoWidth) await new Promise(r => { live.addEventListener('loadedmetadata', r, {once:true}); setTimeout(r, 2000); });
+  const W = 1280, H = 720, R = W/H;
+  const vw0 = live.videoWidth, vh0 = live.videoHeight;
+  // 이미 가로 16:9 카메라면 그대로 녹화
+  if (vw0 && vh0 && Math.abs(vw0/vh0 - R) < 0.02) return stream;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  const draw = () => {
+    const vw = live.videoWidth, vh = live.videoHeight;
+    if (!vw || !vh) return;
+    let sw, sh, sx, sy;
+    if (vw/vh > R){ sh = vh; sw = vh*R; sx = (vw-sw)/2; sy = 0; }
+    else { sw = vw; sh = vw/R; sx = 0; sy = (vh-sh)/2; }
+    ctx.drawImage(live, sx, sy, sw, sh, 0, 0, W, H);
+  };
+  draw();
+  const id = setInterval(draw, 1000/30);
+  landStop = () => { clearInterval(id); landStop = null; };
+  const out = c.captureStream(30);
+  stream.getAudioTracks().forEach(t => out.addTrack(t));
+  return out;
+}
+
 function pickType(){
   const list = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
   for (const t of list) if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t;
@@ -422,7 +452,12 @@ async function startRec(){
   const type = pickType();
   recExt = type.includes('mp4') ? 'mp4' : 'webm';
   chunks = [];
-  recorder = new MediaRecorder(stream, type ? {mimeType:type} : undefined);
+  const scriptMode = document.body.classList.contains('mode-script');
+  let recStream = stream;
+  if (scriptMode){
+    try{ recStream = await landscapeStream(); }catch(e){ recStream = stream; }
+  }
+  recorder = new MediaRecorder(recStream, type ? {mimeType:type} : undefined);
   recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   recorder.onstop = onSaved;
   recorder.start(1000);
@@ -436,7 +471,8 @@ async function startRec(){
   btnRec.textContent = '■ 녹화 중지'; btnRec.classList.add('stop');
   $('recState').textContent = '녹화 중…';
   $('log').innerHTML = '';
-  log('0:00  녹화 시작');
+  log(scriptMode ? '녹화 시작 (가로 16:9)' : '0:00  녹화 시작');
+  $('tabPractice').disabled = $('tabScript').disabled = true;
   tick(); tickId = setInterval(tick, 100);
   updateButtons();
 }
@@ -445,8 +481,10 @@ function stopRec(){
   if (!recorder || recorder.state==='inactive') return;
   clearInterval(tickId); tickId = null;
   const s = Math.floor((performance.now()-startT)/1000);
-  log(fmt(s) + '  녹화 중지 — 저장 중…');
+  log(document.body.classList.contains('mode-script') ? '녹화 중지 — 저장 중…' : fmt(s) + '  녹화 중지 — 저장 중…');
   try{ recorder.stop(); }catch(e){}
+  if (landStop) setTimeout(() => landStop && landStop(), 300);
+  $('tabPractice').disabled = $('tabScript').disabled = false;
   stopSR();
   recording = false; hasTake = true;
   // 저장 신호가 3초 안에 안 오면 직접 마무리
@@ -471,9 +509,10 @@ function onSaved(){
   $('pbPh').style.display = 'none';
   $('recState').textContent = '저장됨';
   const mb = (recBlob.size/1048576).toFixed(1);
-  $('recInfo').textContent = '녹화 시간 ' + fmt(dur) + ' · ' + mb + ' MB · 새로 녹화하면 이 녹화본은 삭제돼요.';
+  const sm = document.body.classList.contains('mode-script');
+  $('recInfo').textContent = (sm ? '가로 16:9 · ' : '녹화 시간 ' + fmt(dur) + ' · ') + mb + ' MB · 새로 녹화하면 이 녹화본은 삭제돼요.';
   $('hint').textContent = '저장 완료 (' + fmt(dur) + ')';
-  log(fmt(dur) + '  ✅ 저장 완료');
+  log(sm ? '✅ 저장 완료' : fmt(dur) + '  ✅ 저장 완료');
   btnRec.disabled = false;
   updateButtons();
   startIdleWatch();
@@ -598,7 +637,12 @@ function setTab(t){
   $('tabScript').setAttribute('aria-selected', String(script));
   $('lisCard').hidden = script;
   $('scrCard').hidden = !script;
+  if (!subPractice) subPractice = $('sub').textContent;
+  $('sub').textContent = script
+    ? '원고를 보며 가로(16:9) 화면으로 녹화해요 · 시간 표시·알림 없음 · 녹화 음성을 텍스트로 변환 · 새로 녹화하거나 1분간 동작이 없으면 녹화본 자동 삭제'
+    : subPractice;
 }
+let subPractice = '';
 $('tabPractice').addEventListener('click', () => { location.hash = 'practice'; setTab('practice'); });
 $('tabScript').addEventListener('click', () => { location.hash = 'script'; setTab('script'); });
 window.addEventListener('hashchange', () => setTab(location.hash === '#script' ? 'script' : 'practice'));
